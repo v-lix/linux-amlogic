@@ -27,6 +27,7 @@
 #include <linux/amlogic/cpu_version.h>
 #include <linux/amlogic/media/vfm/vframe.h>
 #include <linux/amlogic/media/video_sink/video.h>
+#include <linux/amlogic/media/video_sink/vpp.h>
 #include <linux/amlogic/media/amvecm/amvecm.h>
 #include <linux/amlogic/media/amdolbyvision/dolby_vision.h>
 #include <linux/amlogic/media/vout/vinfo.h>
@@ -2187,11 +2188,13 @@ void amvecm_wb_enable(int enable)
 	}
 }
 
-int vpp_pq_ctrl_config(struct pq_ctrl_s pq_cfg)
+/* sr0_peaking false: leave super scaler core 0's peaking enable alone */
+static int vpp_pq_ctrl_apply(struct pq_ctrl_s pq_cfg, bool sr0_peaking)
 {
-	VSYNC_WRITE_VPP_REG_BITS(
-		SRSHARP0_PK_NR_ENABLE,
-		pq_cfg.sharpness0_en, 1, 1);
+	if (sr0_peaking)
+		VSYNC_WRITE_VPP_REG_BITS(
+			SRSHARP0_PK_NR_ENABLE,
+			pq_cfg.sharpness0_en, 1, 1);
 
 	VSYNC_WRITE_VPP_REG_BITS(
 		SRSHARP1_PK_NR_ENABLE,
@@ -2264,6 +2267,11 @@ int vpp_pq_ctrl_config(struct pq_ctrl_s pq_cfg)
 		pq_cfg.chroma_cor_en, 4, 1);
 
 	return 0;
+}
+
+int vpp_pq_ctrl_config(struct pq_ctrl_s pq_cfg)
+{
+	return vpp_pq_ctrl_apply(pq_cfg, true);
 }
 
 unsigned int skip_pq_ctrl_load(struct am_reg_s *p)
@@ -2359,6 +2367,12 @@ unsigned int skip_pq_ctrl_load(struct am_reg_s *p)
 	return ret;
 }
 
+/* While super scaler core 0 runs at 1:1 after the main scaler on request
+ * (vpp_sr0_unscaled_wanted(), set by the player for its upscaling), its
+ * peaking enable belongs to that request: the Dolby Vision PQ bypass and
+ * recovery do not write it (their writes land at the next vsync and would
+ * undo the player's own) and handle every other module as usual.
+ */
 int dv_pq_ctl(enum dv_pq_ctl_e ctl)
 {
 	struct pq_ctrl_s cfg;
@@ -2367,7 +2381,7 @@ int dv_pq_ctl(enum dv_pq_ctl_e ctl)
 	case DV_PQ_BYPASS:
 		memcpy(&cfg, &dv_cfg_bypass, sizeof(struct pq_ctrl_s));
 		cfg.vadj1_en = pq_cfg.vadj1_en;
-		vpp_pq_ctrl_config(cfg);
+		vpp_pq_ctrl_apply(cfg, !vpp_sr0_unscaled_wanted());
 		dv_pq_bypass = 2;
 		pr_amve_dbg(
 			"dv enable, pq disable, dv_pq_bypass = %d\n",
@@ -2381,7 +2395,7 @@ int dv_pq_ctl(enum dv_pq_ctl_e ctl)
 			dv_pq_bypass);
 		break;
 	case DV_PQ_REC:
-		vpp_pq_ctrl_config(pq_cfg);
+		vpp_pq_ctrl_apply(pq_cfg, !vpp_sr0_unscaled_wanted());
 		dv_pq_bypass = 0;
 		pr_amve_dbg(
 			"dv disable, pq recovery, dv_pq_bypass = %d\n",

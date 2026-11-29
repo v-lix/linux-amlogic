@@ -618,6 +618,15 @@ static bool bypass_spscl0;
 module_param(bypass_spscl0, bool, 0664);
 MODULE_PARM_DESC(bypass_spscl0, "bypass_spscl0");
 
+/* super_scaler with bypass_spscl0: super scaler core 0 does not scale, its
+ * enhancement (peaking, de-ring, LTI/CTI) runs at 1:1 after the main scaler
+ */
+bool vpp_sr0_unscaled_wanted(void)
+{
+	return super_scaler && bypass_spscl0;
+}
+EXPORT_SYMBOL(vpp_sr0_unscaled_wanted);
+
 static bool bypass_spscl1;
 module_param(bypass_spscl1, bool, 0664);
 MODULE_PARM_DESC(bypass_spscl1, "bypass_spscl1");

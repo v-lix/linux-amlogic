@@ -2227,10 +2227,15 @@ static void vd1_scaler_setting(
 		setting->vinfo_width,
 		setting->vinfo_height);
 
+	/* Dolby Vision turns the super scaler off when it does not scale,
+	 * unless its enhancement was asked to run at 1:1 (not for certification)
+	 */
 	if (is_dolby_vision_on() &&
 	    is_dolby_vision_stb_mode() &&
 	    !frame_par->supsc0_enable &&
-	    !frame_par->supsc1_enable) {
+	    !frame_par->supsc1_enable &&
+	    (!vpp_sr0_unscaled_wanted() ||
+	     for_dolby_vision_certification())) {
 		VSYNC_WR_MPEG_REG(VPP_SRSHARP0_CTRL, 0);
 		VSYNC_WR_MPEG_REG(VPP_SRSHARP1_CTRL, 0);
 	}
